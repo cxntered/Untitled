@@ -7,28 +7,13 @@
 import { definePluginSettings } from "@api/Settings";
 import ErrorBoundary from "@components/ErrorBoundary";
 import { Devs, IS_LINUX, IS_WINDOWS } from "@utils/constants";
-import { LazyComponent } from "@utils/lazyReact";
 import definePlugin, { OptionType } from "@utils/types";
-import { findComponentByCodeLazy } from "@webpack";
 import { React } from "@webpack/common";
 
 import managedStyle from "./style.css?managed";
-const TopBar = findComponentByCodeLazy('?"BACK_FORWARD_NAVIGATION":') as any;
 
-const Buttons = LazyComponent(() => React.memo(() => {
-    const content = TopBar.$$vencordGetWrappedComponent().type();
-    if (!content) return null; // it returns null if something is fullscreen
-    const topbarData = content
-        .props.children({}) // something with focus
-        .props.children("") // a class name
-        .props;
-    return topbarData.trailing;
-}));
-
-const Controls = () => {
-    const { WindowControls } = Vencord.Plugins.plugins.Untitled as any;
-    return WindowControls ? <WindowControls showDivider={true} windowKey={undefined} /> : null;
-};
+let Buttons: any;
+let WindowControls: any;
 
 const settings = definePluginSettings({
     moveWindowControls: {
@@ -69,23 +54,28 @@ export default definePlugin({
         {
             find: "refresh-title-bar-small",
             replacement: [
+                // assign buttons element to plugin
+                {
+                    match: /(function\((\i)\){)(let{leading:)/,
+                    replace: "$1$self.Buttons=()=>$2.trailing;$3",
+                },
                 // assign window controls element to plugin
                 {
                     match: /function (\i)\(\i\){let{windowKey:/,
                     replace: "$self.WindowControls=$1;$&",
                     predicate: () => settings.store.moveWindowControls && (IS_WINDOWS || IS_LINUX)
                 },
-                // create empty bar div to allow dragging
+                // create empty div with draggable window class to allow dragging
                 {
-                    match: /\(0,\i.jsxs\)\("div",{className:\i\(\)\(\i.\i,\i\)/,
-                    replace: "$&});$&",
-                    predicate: () => settings.store.makeWindowDraggable && settings.store.moveWindowControls && (IS_WINDOWS || IS_LINUX)
+                    match: /onDoubleClick:\i,"data-window-chrome":"true",/,
+                    replace: "});({",
+                    predicate: () => settings.store.moveWindowControls && (IS_WINDOWS || IS_LINUX) && settings.store.makeWindowDraggable
                 },
-                // remove bar entirely if window is not draggable
+                // remove bar entirely if window dragging is disabled
                 {
-                    match: /(PlatformTypes.LINUX;return)(\(0,\i.jsxs)/,
-                    replace: "$1 null;$2",
-                    predicate: () => !settings.store.moveWindowControls || !settings.store.makeWindowDraggable || (!IS_WINDOWS && !IS_LINUX)
+                    match: /getSystemUIDirection\(\),\[\i\]\);/,
+                    replace: "$&return null;",
+                    predicate: () => !settings.store.moveWindowControls || (!IS_WINDOWS && !IS_LINUX) || !settings.store.makeWindowDraggable
                 }
             ],
         }
@@ -96,8 +86,16 @@ export default definePlugin({
             {children}
             <ErrorBoundary>
                 <Buttons />
-                <Controls />
+                {WindowControls && <WindowControls showDivider={true} windowKey={undefined} />}
             </ErrorBoundary>
         </>;
+    },
+
+    set Buttons(e: any) {
+        Buttons = e;
+    },
+
+    set WindowControls(e: any) {
+        WindowControls = e;
     },
 });
