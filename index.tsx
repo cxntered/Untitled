@@ -73,8 +73,8 @@ export default definePlugin({
                 },
                 // remove bar entirely if window dragging is disabled
                 {
-                    match: /getSystemUIDirection\(\),\[\i\]\);/,
-                    replace: "$&return null;",
+                    match: /let{leading:/,
+                    replace: "return null;$&",
                     predicate: () => !settings.store.moveWindowControls || (!IS_WINDOWS && !IS_LINUX) || !settings.store.makeWindowDraggable
                 }
             ],
